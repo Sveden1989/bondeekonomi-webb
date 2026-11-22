@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="sv">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>För revisorer – Bondeekonomi</title>
+  <meta name="description" content="Revisorns inloggning till kundernas kvitton i Bondeekonomi (Plus).">
+  <meta name="robots" content="noindex">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self' blob: https://*.supabase.co; img-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'none'">
+  <link rel="icon" href="../ikon.png" type="image/png">
+  <link rel="stylesheet" href="../app/app.css">
+  <link rel="stylesheet" href="revisor.css">
+  <script src="../app/konfig.js" defer></script>
+  <script src="../app/logik.js" defer></script>
+  <script src="../app/demo.js" defer></script>
+  <script src="../app/export.js" defer></script>
+  <script src="plus.js" defer></script>
+  <script src="revisor.js" defer></script>
+</head>
+<body>
+  <header class="topp">
+    <div class="ram topp-inre">
+      <a class="logga" href="../"><img src="../ikon.png" alt="" width="32" height="32">Bondeekonomi för revisorer</a>
+      <div class="konto" id="konto" hidden>
+        <span id="kontonamn"></span>
+        <button type="button" class="länkknapp" id="loggaUt">Logga ut</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="ram">
+    <p class="fel" id="fel" role="alert" hidden></p>
+    <div class="demoband" id="demoband" hidden>Exempel – påhittade kunder och kvitton.</div>
+
+    <!-- Inloggning -->
+    <section class="inloggning" id="inloggning">
+      <h1>Kundernas kvitton, ordnade</h1>
+      <p class="ingress">Din kund bjuder in dig från Bondeekonomi. Logga in med den e-postadress kunden angav – du får en inloggningslänk.</p>
+      <div id="stängt" hidden>
+        <p><strong>Revisorns inloggning öppnar snart</strong> (Bondeekonomi Plus).</p>
+        <p class="liten">Till dess kan kunden dela en mapp i Google Drive med dig: appen › Mer › Dela med revisorn.</p>
+      </div>
+      <form id="länkform" class="formulär" hidden>
+        <label>Din e-post <input type="email" id="epost" autocomplete="email" required placeholder="namn@byran.se"></label>
+        <button type="submit" class="knapp" id="skickaLänk">Skicka inloggningslänk</button>
+        <p class="liten" id="länkstatus" role="status"></p>
+      </form>
+      <p><a href="?demo">Visa med exempelkunder</a></p>
+      <ul class="fakta">
+        <li>Du ser bara kunder som har bjudit in dig, och bara medan deras Plus gäller.</li>
+        <li>Du kan läsa, filtrera, exportera och kommentera – aldrig ändra kundens kvitton.</li>
+        <li>Kunden kan när som helst ta bort din tillgång.</li>
+      </ul>
+    </section>
+
+    <!-- Inbjudningar och kunder -->
+    <section id="kunder" hidden>
+      <div id="inbjudningar"></div>
+      <h1>Kunder</h1>
+      <div class="kundlista" id="kundlista"></div>
+    </section>
+
+    <!-- En kund -->
+    <section id="kund" hidden>
+      <p><button type="button" class="länkknapp" id="tillbaka">‹ Alla kunder</button></p>
+      <h1 id="kundnamn"></h1>
+      <div class="verktyg">
+        <button type="button" class="knapp sekundär liten-knapp" id="exportera">Exportera PDF och CSV</button>
+        <div class="val">
+          <label>År <select id="år"></select></label>
+          <label>Visa <select id="visa">
+            <option value="alla">Alla kvitton</option>
+            <option value="utgift">Utgifter</option>
+            <option value="inkomst">Inkomster</option>
+            <option value="attGåIgenom">Att gå igenom</option>
+            <option value="kommenterade">Med kommentarer</option>
+          </select></label>
+          <label>Kategori <select id="kategori"></select></label>
+          <label>Sök <input type="search" id="sök" placeholder="Butik, text, belopp eller verifikation"></label>
+        </div>
+      </div>
+      <p class="liten" id="exportstatus" role="status"></p>
+      <div id="summa"></div>
+      <div id="kvittolista"></div>
+    </section>
+  </main>
+
+  <footer class="fot">
+    <div class="ram">
+      <span>Bondeekonomi ges ut av Barkerud i Åmål AB, org.nr 556981-5441, momsreg.nr SE556981544101, Mo Stom 212 Barkerud, 662 92 Åmål. Styrelsens säte: Åmål. <a href="mailto:p.svedehag@barkerud.se">p.svedehag@barkerud.se</a></span>
+      <span><a href="mailto:support@bondeekonomi.se">support@bondeekonomi.se</a> · <a href="../support.html">Support</a> · <a href="../integritetspolicy.html">Integritetspolicy</a></span>
+    </div>
+  </footer>
+
+  <dialog id="detalj" aria-labelledby="detaljrubrik">
+    <div class="detalj-inre">
+      <button type="button" class="stäng" id="stängDetalj" aria-label="Stäng">×</button>
+      <div id="detaljinnehåll"></div>
+    </div>
+  </dialog>
+</body>
+</html>

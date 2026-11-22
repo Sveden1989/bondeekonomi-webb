@@ -143,6 +143,19 @@ h2 { font-size: 26px; margin: 48px 0 16px; }
   margin: 20px 0;
 }
 .ruta ul { margin: 0; padding-left: 20px; }
+.tabell { overflow-x: auto; margin: 12px 0; }
+.tabell table { border-collapse: collapse; width: 100%; font-size: 15px; }
+.tabell th, .tabell td { text-align: left; vertical-align: top; padding: 8px 10px; border-bottom: 1px solid var(--kant); }
+.tabell th { font-weight: 600; }
+@media (max-width: 600px) {
+  .tabell thead { display: none; }
+  .tabell tr { display: block; padding: 10px 0; border-bottom: 1px solid var(--kant); }
+  .tabell td { display: block; border: 0; padding: 2px 0; }
+  .tabell td:first-child { font-weight: 600; }
+  .tabell td:nth-child(2)::before { content: "Uppgifter: "; color: var(--dov); }
+  .tabell td:nth-child(3)::before { content: "Varför: "; color: var(--dov); }
+  .tabell td:nth-child(4)::before { content: "Hur länge: "; color: var(--dov); }
+}
 
 details {
   background: var(--yta);

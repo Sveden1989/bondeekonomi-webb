@@ -179,7 +179,72 @@ dialog::backdrop { background: rgba(15, 25, 18, .45); }
 .bilder img { display: block; width: 100%; height: auto; }
 .bildplats { display: flex; align-items: center; justify-content: center; color: var(--dov); font-size: 14px; padding: 16px; }
 
+/* Nytt kvitto */
+.liten-knapp { padding: 10px 18px; font-size: 16px; }
+.knapp.sekundär { background: var(--grön-ljus); color: var(--grön); }
+.knapp.sekundär:hover { background: var(--kant); }
+.knapp:disabled { opacity: .55; cursor: progress; }
+.klart { background: var(--grön-ljus); color: var(--grön); border-radius: 12px; padding: 12px 16px; margin: 20px 0 0; }
+.formulär { display: grid; gap: 14px; }
+.formulär h2 { margin: 0 40px 0 0; }
+.formulär label { display: grid; gap: 4px; font-size: 14px; color: var(--dov); }
+.formulär input[type="text"], .formulär input[type="email"], .formulär input[type="date"], .formulär select, .formulär textarea {
+  font: inherit; font-size: 16px; color: var(--text); background: var(--yta); border: 1px solid var(--kant);
+  border-radius: 10px; padding: 10px 12px; width: 100%; min-width: 0;
+}
+.formulär label.kryss { display: flex; align-items: center; gap: 8px; font-size: 15px; color: var(--text); }
+.formulär label.kryss input { width: 20px; height: 20px; }
+.fältrad { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+.bildval { display: flex; flex-wrap: wrap; gap: 10px; }
+.bildval .knapp { padding: 12px 18px; font-size: 16px; }
+.dold-fil { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.bildval label:focus-within { outline: 3px solid var(--guld); outline-offset: 2px; }
+.nya-bilder { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 10px; }
+.nya-bilder:empty::before { content: "Ingen bild än – fota kvittot eller välj en fil."; color: var(--dov); font-size: 14px; }
+.nya-bilder li { position: relative; width: 96px; height: 128px; border: 1px solid var(--kant); border-radius: 10px; overflow: hidden; background: var(--bakgrund); display: flex; align-items: center; justify-content: center; font-size: 13px; color: var(--dov); }
+.nya-bilder img { width: 100%; height: 100%; object-fit: cover; }
+.nya-bilder button { position: absolute; top: 4px; right: 4px; width: 28px; height: 28px; border-radius: 50%; border: 0; background: rgba(0,0,0,.6); color: #fff; font-size: 16px; cursor: pointer; }
+.nya-bilder .flytta { left: 4px; right: auto; }
+.nya-bilder .åter { position: absolute; left: 4px; right: 4px; bottom: 4px; top: auto; width: auto; height: auto; border-radius: 8px; padding: 6px 4px; font-size: 13px; }
+.nya-bilder .ny { position: absolute; left: 4px; bottom: 4px; background: var(--grön-ljus); color: var(--grön); border-radius: 6px; padding: 1px 6px; font-size: 12px; font-weight: 600; }
+.borttagna li img { opacity: .5; }
+.typval { border: 0; padding: 0; margin: 0; display: flex; gap: 8px; }
+.typval legend { font-size: 14px; color: var(--dov); margin-bottom: 4px; }
+.typval label { display: flex; align-items: center; gap: 6px; background: var(--bakgrund); border: 1px solid var(--kant); border-radius: 10px; padding: 8px 14px; font-size: 16px; color: var(--text); cursor: pointer; }
+.typval label:has(input:checked) { border-color: var(--grön-mellan); background: var(--grön-ljus); color: var(--grön); font-weight: 600; }
+.delar { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
+.delar li { border: 1px solid var(--kant); border-radius: 12px; padding: 12px; display: grid; gap: 10px; background: var(--bakgrund); }
+.delar .delhuvud { display: flex; justify-content: space-between; align-items: center; font-weight: 600; color: var(--text); }
+.knapprad { display: flex; flex-wrap: wrap; gap: 10px; }
+@media (max-width: 560px) { .knapprad .knapp, .bildval .knapp { width: 100%; justify-content: center; } }
+
+.detaljknappar { margin: 0 0 16px; }
+
 /* Sidfot */
 .fot { border-top: 1px solid var(--kant); padding: 20px 0 32px; font-size: 14px; color: var(--dov); }
 .fot .ram { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 24px; }
 .fot a { color: var(--dov); }
+
+/* Summering: utskrift och månadsstaplar */
+.utskriftsrad { display: flex; justify-content: flex-end; margin-bottom: 12px; }
+.bara-utskrift { display: none; }
+.månader td.tal { position: relative; }
+.stapel { display: block; height: 4px; border-radius: 2px; margin-top: 4px; margin-left: auto; max-width: 100%; }
+.stapel.in { background: var(--grön-mellan, #3b7d3b); }
+.stapel.ut { background: var(--dov, #888); }
+
+@media print {
+  @page { margin: 16mm; }
+  body { background: #fff !important; color: #000; }
+  .topp, .verktyg, .utskriftsrad, .demoband, #klart, #kvittolista, dialog, footer { display: none !important; }
+  #summering { display: block !important; }
+  .bara-utskrift { display: block; margin-bottom: 12px; }
+  .bara-utskrift h2 { margin: 0 0 4px; font-size: 18pt; }
+  .kort { border: 1px solid #999; border-radius: 0; break-inside: avoid; box-shadow: none; }
+  .kort-rad { grid-template-columns: repeat(3, 1fr); }
+  .stapel { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+}
+
+.delningar { list-style: none; padding: 0; margin: 0 0 8px; display: grid; gap: 6px; }
+.delningar:empty::before { content: "Ingen än."; color: var(--dov); font-size: 14px; }
+.delningar li { display: flex; justify-content: space-between; align-items: center; gap: 10px; border: 1px solid var(--kant); border-radius: 10px; padding: 8px 12px; }

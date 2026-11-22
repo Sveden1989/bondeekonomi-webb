@@ -1,0 +1,11 @@
+/* Revisorssidan – utöver webbappens app.css. */
+.kundlista { display: grid; gap: 10px; margin: 12px 0 40px; }
+.kvitto.kund { grid-template-columns: 1fr; }
+.inbjudan { margin: 16px 0; }
+.inbjudan p { margin: 0 0 10px; }
+.märke.grön { background: var(--grön-ljus); color: var(--grön); }
+.kommentarer { list-style: none; padding: 0; margin: 0 0 12px; display: grid; gap: 8px; }
+.kommentarer li { background: var(--bakgrund); border: 1px solid var(--kant); border-radius: 12px; padding: 10px 14px; }
+.kommentarer li p { margin: 0 0 4px; }
+.kommentarer:empty::before { content: "Inga kommentarer än."; color: var(--dov); font-size: 14px; }
+#länkform { max-width: 420px; margin: 0 auto 12px; text-align: left; display: grid; gap: 10px; }

@@ -2,11 +2,16 @@
 // Samma mappar och filer som appen skapar (se docs/dataformat.md):
 //   Bondeekonomi/ (appProperties bondeekonomi=rot) › Underlag/ › <UUID>/ › underlag.json + bilder
 // Behörigheten drive.file: sidan ser bara filer som Bondeekonomi själv har skapat.
-// Webben ändrar aldrig något.
+// Webben kan lägga till nya kvitton (skapaKvitto) och ändra befintliga
+// (sparaÄndring). Ändringar kräver iPhone-appen 1.0.3 eller senare, som hämtar
+// ändringar från Drive – därför slås de på med konfig.tillåtÄndringar.
 "use strict";
 
 var BondeekonomiDrive = (function () {
   var API = "https://www.googleapis.com/drive/v3";
+  var UPPLADDNING = "https://www.googleapis.com/upload/drive/v3";
+  /** Större filer än så laddas upp i en egen session (resumable). */
+  var ENKEL_GRÄNS = 4 * 1024 * 1024;
   var MAPP = "application/vnd.google-apps.folder";
   var BEHÖRIGHET = "https://www.googleapis.com/auth/drive.file";
   /** Så många underlag.json läses samtidigt. */
@@ -38,14 +43,23 @@ var BondeekonomiDrive = (function () {
   /** Antal nya försök efter ett tillfälligt fel innan det ges upp. */
   DriveKalla.prototype.försök = 4;
 
-  DriveKalla.prototype.hämta = async function (url) {
+  /**
+   * `alternativ` som i fetch (method, headers, body). Nya försök görs bara när
+   * anropet tål att göras om: läsning, eller skrivning som Google avvisade.
+   * Försvinner nätet mitt i en skrivning görs den inte om, så att inga
+   * dubbletter skapas – då får användaren spara igen.
+   */
+  DriveKalla.prototype.hämta = async function (url, alternativ) {
+    var a = alternativ || {};
+    var läser = !a.method || a.method === "GET";
     for (var försök = 0; ; försök += 1) {
       if (försök > 0) await this.vänta(väntetid(försök));
       var svar;
       try {
-        svar = await fetch(url, { headers: { Authorization: "Bearer " + this.token } });
+        var huvud = Object.assign({ Authorization: "Bearer " + this.token }, a.headers || {});
+        svar = await fetch(url, { method: a.method || "GET", headers: huvud, body: a.body });
       } catch (e) {
-        if (försök < this.försök) continue;
+        if (läser && försök < this.försök) continue;
         throw new Error("Ingen kontakt med Google Drive. Kontrollera internet och försök igen.");
       }
       if (svar.status === 401) throw new Utloggad();
@@ -75,7 +89,10 @@ var BondeekonomiDrive = (function () {
   /** Kontots namn/e-post, för att visa vem som är inloggad. */
   DriveKalla.prototype.konto = async function () {
     try {
-      var om = await (await this.hämta(API + "/about?fields=user(displayName,emailAddress)")).json();
+      var om = await (await this.hämta(API + "/about?fields=user(displayName,emailAddress,permissionId)")).json();
+      // Kontots fasta ID hos Google Drive – samma som appen ser. Används som kund-ID för betalningen.
+      this.kontoID = (om.user && om.user.permissionId) || null;
+      this.epost = (om.user && om.user.emailAddress) || "";
       return (om.user && (om.user.emailAddress || om.user.displayName)) || "";
     } catch (e) {
       if (e instanceof Utloggad) throw e;
@@ -101,6 +118,8 @@ var BondeekonomiDrive = (function () {
    * returneras null.
    */
   DriveKalla.prototype.läsAlla = async function (framsteg) {
+    // Allt som ändras efter den här tiden hämtas med läsÄndradeSedan.
+    this.lästTid = new Date(Date.now() - 60000).toISOString();
     var rötter = await this.sök(
       "appProperties has { key = 'bondeekonomi' and value = 'rot' } and mimeType = '" + MAPP + "' and trashed = false"
     );
@@ -163,6 +182,200 @@ var BondeekonomiDrive = (function () {
     // Läses av sidan efter läsAlla. Webben ändrar aldrig något i Drive.
     this.ofullständigt = { olästa: olästa, uppladdas: uppladdas, ejHämtade: ejHämtade };
     return kvitton;
+  };
+
+  // MARK: Nya kvitton
+
+  /** Bondeekonomi/Underlag i Drive. Skapas om den saknas (t.ex. utan iPhone). */
+  DriveKalla.prototype.underlagsmapp = async function () {
+    if (this.underlagsmappID) return this.underlagsmappID;
+    var rötter = await this.sök(
+      "appProperties has { key = 'bondeekonomi' and value = 'rot' } and mimeType = '" + MAPP + "' and trashed = false"
+    );
+    var rot = rötter.length ? rötter[0].id : await this.skapaMapp("Bondeekonomi", "root", { bondeekonomi: "rot" });
+    var mappar = await this.sök("'" + rot + "' in parents and name = 'Underlag' and mimeType = '" + MAPP + "' and trashed = false");
+    this.underlagsmappID = mappar.length ? mappar[0].id : await this.skapaMapp("Underlag", rot, null);
+    return this.underlagsmappID;
+  };
+
+  DriveKalla.prototype.skapaMapp = async function (namn, förälder, egenskaper) {
+    var metadata = { name: namn, mimeType: MAPP, parents: [förälder] };
+    if (egenskaper) metadata.appProperties = egenskaper;
+    var svar = await this.hämta(API + "/files?fields=id", {
+      method: "POST", headers: { "Content-Type": "application/json; charset=UTF-8" }, body: JSON.stringify(metadata),
+    });
+    return (await svar.json()).id;
+  };
+
+  /** Laddar upp en ny fil och returnerar dess ID. */
+  DriveKalla.prototype.laddaUppFil = async function (namn, förälder, data, typ) {
+    var metadata = JSON.stringify({ name: namn, parents: [förälder], mimeType: typ });
+    if (data.size <= ENKEL_GRÄNS) {
+      var gräns = "bondeekonomi" + Math.random().toString(36).slice(2);
+      var kropp = new Blob([
+        "--" + gräns + "\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n", metadata,
+        "\r\n--" + gräns + "\r\nContent-Type: " + typ + "\r\n\r\n", data, "\r\n--" + gräns + "--",
+      ]);
+      var svar = await this.hämta(UPPLADDNING + "/files?uploadType=multipart&fields=id", {
+        method: "POST", headers: { "Content-Type": "multipart/related; boundary=" + gräns }, body: kropp,
+      });
+      return (await svar.json()).id;
+    }
+    var start = await this.hämta(UPPLADDNING + "/files?uploadType=resumable&fields=id", {
+      method: "POST",
+      headers: { "Content-Type": "application/json; charset=UTF-8", "X-Upload-Content-Type": typ },
+      body: metadata,
+    });
+    var adress = start.headers.get("Location");
+    if (!adress) throw new Error("Google Drive tog inte emot filen. Försök igen.");
+    var klar = await this.hämta(adress, { method: "PUT", headers: { "Content-Type": typ }, body: data });
+    return (await klar.json()).id;
+  };
+
+  /**
+   * Sparar ett nytt kvitto: först bilderna, sist underlag.json – samma ordning
+   * som appen, så att en mapp med underlag.json alltid är komplett.
+   * `filer` är [{ fileName, contentType, data (Blob) }]. Returnerar { json, filer }.
+   */
+  DriveKalla.prototype.skapaKvitto = async function (json, filer, framsteg) {
+    // Ett nytt försök efter ett fel fortsätter i samma mapp och hoppar över
+    // bilder som redan kom upp, så att inga dubbletter skapas.
+    this.påbörjade = this.påbörjade || {};
+    var påbörjat = this.påbörjade[json.id];
+    if (!påbörjat) {
+      påbörjat = { mapp: await this.skapaMapp(json.id, await this.underlagsmapp(), null), ids: {} };
+      this.påbörjade[json.id] = påbörjat;
+    }
+    var mapp = påbörjat.mapp;
+    var ids = påbörjat.ids;
+    for (var i = 0; i < filer.length; i += 1) {
+      if (framsteg) framsteg(i + 1, filer.length);
+      if (ids[filer[i].fileName]) continue;
+      ids[filer[i].fileName] = await this.laddaUppFil(filer[i].fileName, mapp, filer[i].data, filer[i].contentType);
+      this.bildcache[ids[filer[i].fileName]] = URL.createObjectURL(new Blob([filer[i].data], { type: säkerTyp(filer[i].contentType) }));
+    }
+    var text = JSON.stringify(json, null, 2);
+    ids["underlag.json"] = await this.laddaUppFil("underlag.json", mapp, new Blob([text], { type: "application/json" }), "application/json");
+    delete this.påbörjade[json.id];
+    var allaFiler = {};
+    Object.keys(ids).forEach(function (namn) { allaFiler[namn] = ids[namn]; });
+    return { json: json, filer: allaFiler };
+  };
+
+  /**
+   * Kvitton som ändrats i Drive sedan `tid` (ISO), t.ex. från telefonen medan
+   * sidan varit öppen. Används innan ett verifikationsnummer delas ut.
+   */
+  DriveKalla.prototype.läsÄndradeSedan = async function (tid) {
+    var filer = await this.sök("name = 'underlag.json' and modifiedTime > '" + tid + "' and trashed = false", "id,parents,modifiedTime", "modifiedTime desc");
+    var källa = this;
+    var lästa = [];
+    for (var i = 0; i < filer.length; i += 1) {
+      var text = await (await källa.hämta(API + "/files/" + filer[i].id + "?alt=media")).text();
+      var json = Bondeekonomi.tolka(text, null);
+      if (json) lästa.push(json);
+    }
+    return lästa;
+  };
+
+  function Ändrat() { this.name = "Ändrat"; this.message = "Kvittot har ändrats på en annan enhet sedan sidan laddades. Ladda om sidan och gör ändringen igen."; }
+  Ändrat.prototype = Object.create(Error.prototype);
+
+  /**
+   * Skriver en ny version av ett befintligt kvitto (`post` = { json, filer }).
+   * Först läses filen i Drive: har den ändrats sedan sidan läste den (t.ex. på
+   * telefonen) skrivs inget, så att ingen ändring skrivs över.
+   */
+  DriveKalla.prototype.sparaÄndring = async function (post, json, nyaFiler, framsteg) {
+    var filID = post.filer["underlag.json"];
+    var källa = this;
+    async function kontrollera() {
+      var text = await (await källa.hämta(API + "/files/" + filID + "?alt=media")).text();
+      var imolnet = Bondeekonomi.tolka(text, post.json.id);
+      if (!imolnet || imolnet.updatedAt !== post.json.updatedAt) throw new Ändrat();
+    }
+    await kontrollera();
+    var filer = Object.assign({}, post.filer);
+    if (nyaFiler && nyaFiler.length) {
+      // Nya bilder laddas upp i kvittots mapp före underlag.json, som för nya
+      // kvitton. Ett nytt försök hoppar över bilder som redan kom upp.
+      var meta = await (await this.hämta(API + "/files/" + filID + "?fields=parents")).json();
+      var mapp = (meta.parents || [])[0];
+      if (!mapp) throw new Error("Kvittots mapp i Google Drive hittades inte.");
+      this.uppladdade = this.uppladdade || {};
+      for (var i = 0; i < nyaFiler.length; i += 1) {
+        var f = nyaFiler[i];
+        if (framsteg) framsteg(i + 1, nyaFiler.length);
+        var nyckel = mapp + "/" + f.fileName;
+        if (!this.uppladdade[nyckel]) this.uppladdade[nyckel] = await this.laddaUppFil(f.fileName, mapp, f.data, f.contentType);
+        filer[f.fileName] = this.uppladdade[nyckel];
+        this.bildcache[filer[f.fileName]] = URL.createObjectURL(new Blob([f.data], { type: säkerTyp(f.contentType) }));
+      }
+      // Uppladdningen kan ta tid: kontrollera igen innan underlag.json skrivs.
+      await kontrollera();
+    }
+    await this.hämta(UPPLADDNING + "/files/" + filID + "?uploadType=media&fields=id", {
+      method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(json, null, 2),
+    });
+    return { json: json, filer: filer };
+  };
+
+  // MARK: Revisorsmappen (samma mapp som appens Mer › Dela med revisorn)
+
+  var REVISORSFRÅGA = "appProperties has { key = 'bondeekonomi' and value = 'revisor' } and mimeType = '" + MAPP + "' and trashed = false";
+
+  DriveKalla.prototype.befintligRevisorsmapp = async function () {
+    var träffar = await this.sök(REVISORSFRÅGA);
+    return träffar.length ? träffar[0] : null;
+  };
+
+  /** Mappens ID; skapas i Bondeekonomi om den saknas, byter namn om namnet ändrats. */
+  DriveKalla.prototype.revisorsmapp = async function (namn) {
+    var mapp = await this.befintligRevisorsmapp();
+    if (mapp) {
+      if (mapp.name !== namn) {
+        await this.hämta(API + "/files/" + mapp.id + "?fields=id", {
+          method: "PATCH", headers: { "Content-Type": "application/json; charset=UTF-8" }, body: JSON.stringify({ name: namn }),
+        });
+      }
+      return mapp.id;
+    }
+    await this.underlagsmapp(); // ser till att rotmappen finns
+    var rötter = await this.sök("appProperties has { key = 'bondeekonomi' and value = 'rot' } and mimeType = '" + MAPP + "' and trashed = false");
+    return this.skapaMapp(namn, rötter[0].id, { bondeekonomi: "revisor" });
+  };
+
+  /** Skriver filen i mappen; finns en fil med samma namn ersätts innehållet. */
+  DriveKalla.prototype.laddaUppRevisorsfil = async function (data, namn, typ, mapp) {
+    var namnISök = namn.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
+    var befintliga = await this.sök("'" + mapp + "' in parents and name = '" + namnISök + "' and mimeType != '" + MAPP + "' and trashed = false", null, "modifiedTime desc");
+    if (befintliga.length) {
+      await this.hämta(UPPLADDNING + "/files/" + befintliga[0].id + "?uploadType=media&fields=id", {
+        method: "PATCH", headers: { "Content-Type": typ }, body: data,
+      });
+      return befintliga[0].id;
+    }
+    return this.laddaUppFil(namn, mapp, data, typ);
+  };
+
+  DriveKalla.prototype.delningar = async function (mapp) {
+    var svar = await (await this.hämta(API + "/files/" + mapp + "/permissions?fields=" +
+      encodeURIComponent("permissions(id,type,role,emailAddress,displayName)"))).json();
+    return (svar.permissions || []).filter(function (p) { return p.role !== "owner" && (p.type === "user" || p.type === "group"); })
+      .map(function (p) { return { id: p.id, epost: p.emailAddress || "", namn: p.displayName || "" }; });
+  };
+
+  /** Ger läsrätt. Google mejlar personen en länk med `meddelande`. */
+  DriveKalla.prototype.dela = async function (mapp, epost, meddelande) {
+    var p = new URLSearchParams({ sendNotificationEmail: "true", emailMessage: meddelande, fields: "id" });
+    await this.hämta(API + "/files/" + mapp + "/permissions?" + p.toString(), {
+      method: "POST", headers: { "Content-Type": "application/json; charset=UTF-8" },
+      body: JSON.stringify({ type: "user", role: "reader", emailAddress: epost }),
+    });
+  };
+
+  DriveKalla.prototype.slutaDela = async function (mapp, id) {
+    await this.hämta(API + "/files/" + mapp + "/permissions/" + encodeURIComponent(id), { method: "DELETE" });
   };
 
   /** Filtyper som får visas. Allt annat öppnas som en vanlig nedladdning. */
@@ -251,5 +464,5 @@ var BondeekonomiDrive = (function () {
   // Bondeekonomi och stoppa appens säkerhetskopia. Sidan glömmer bara sin
   // token, som ändå slutar gälla inom en timme.
 
-  return { DriveKalla: DriveKalla, Utloggad: Utloggad, loggaIn: loggaIn, laddaGoogle: laddaGoogle, säkerTyp: säkerTyp };
+  return { DriveKalla: DriveKalla, Utloggad: Utloggad, Ändrat: Ändrat, loggaIn: loggaIn, laddaGoogle: laddaGoogle, säkerTyp: säkerTyp };
 })();

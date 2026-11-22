@@ -1,0 +1,7 @@
+User-agent: *
+Allow: /
+# Webbappen visar bara den inloggades egna kvitton – inget att indexera.
+Disallow: /app/
+Disallow: /revisor/
+
+Sitemap: https://bondeekonomi.se/sitemap.xml

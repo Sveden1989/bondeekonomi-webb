@@ -6,7 +6,9 @@
   <title>Mina kvitton – Bondeekonomi</title>
   <meta name="description" content="Se dina kvitton från appen Bondeekonomi direkt från din Google Drive.">
   <meta name="robots" content="noindex">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client; style-src 'self' https://accounts.google.com/gsi/style; connect-src 'self' https://www.googleapis.com https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/; img-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://accounts.google.com/gsi/client; style-src 'self' https://accounts.google.com/gsi/style; connect-src 'self' blob: https://www.googleapis.com https://api.revenuecat.com https://accounts.google.com/gsi/; frame-src https://accounts.google.com/gsi/; img-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'none'">
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="theme-color" content="#173d2c">
   <link rel="icon" href="../ikon.png" type="image/png">
   <link rel="apple-touch-icon" href="../apple-touch-icon.png">
   <link rel="stylesheet" href="app.css">
@@ -14,6 +16,8 @@
   <script src="logik.js" defer></script>
   <script src="drive.js" defer></script>
   <script src="demo.js" defer></script>
+  <script src="export.js" defer></script>
+  <script src="betalning.js" defer></script>
   <!-- Googles inloggningsskript laddas först när man vill logga in (drive.js). -->
   <script src="app.js" defer></script>
 </head>
@@ -52,7 +56,7 @@
       <ul class="fakta">
         <li>Sidan ser bara filer som Bondeekonomi själv har skapat i din Drive.</li>
         <li>Inget sparas hos oss – vi har ingen egen server.</li>
-        <li>Kvitton skapas och ändras i appen. Webben visar dem.</li>
+        <li>Nya kvitton kan läggas in här eller i appen. Ändringar görs än så länge i appen.</li>
       </ul>
       <p class="liten" id="deladdator" hidden>Delar du datorn med andra? Logga även ut från ditt Google-konto i webbläsaren.</p>
       <p class="liten">Inte inställd? Säkerhetskopian slås på i appen under <strong>Mer › Säkerhetskopia</strong>.</p>
@@ -68,7 +72,11 @@
     <section id="innehåll" hidden>
       <p class="fel" id="ofullständigt" role="status" hidden></p>
       <div class="demoband" id="demoband" hidden>Exempelkvitton – inga riktiga uppgifter. <a href="./">Logga in för att se dina egna.</a></div>
+      <p class="klart" id="klart" role="status" hidden></p>
       <div class="verktyg">
+        <button type="button" class="knapp liten-knapp" id="nyttKvitto" hidden>+ Nytt kvitto</button>
+        <button type="button" class="knapp sekundär liten-knapp" id="exportera">Exportera</button>
+        <button type="button" class="knapp sekundär liten-knapp" id="revisorKnapp" hidden>Dela med revisorn</button>
         <div class="flikar" role="tablist">
           <button type="button" role="tab" id="flikKvitton" aria-selected="true">Kvitton</button>
           <button type="button" role="tab" id="flikSummering" aria-selected="false">Summering</button>
@@ -81,6 +89,7 @@
             <option value="utgift">Utgifter</option>
             <option value="inkomst">Inkomster</option>
             <option value="attGåIgenom">Att gå igenom</option>
+            <option value="papperskorg">Papperskorgen</option>
           </select></label>
           <label id="kategorival">Kategori <select id="kategori"></select></label>
           <label id="sorteringsval">Sortera <select id="sortering">
@@ -103,9 +112,157 @@
     </div>
   </dialog>
 
+  <dialog id="nytt" aria-labelledby="nyttrubrik">
+    <form class="detalj-inre formulär" id="nyttFormulär" novalidate>
+      <button type="button" class="stäng" id="stängNytt" aria-label="Stäng">×</button>
+      <h2 id="nyttrubrik">Nytt kvitto</h2>
+      <p class="liten" id="ändringsinfo" hidden>Kvittot har verifikationsnummer. Ändrar du uppgifterna sparas de gamla i ändringshistoriken.</p>
+
+      <div class="bildval">
+        <label class="knapp sekundär">Fota kvittot<input type="file" id="fota" accept="image/*" capture="environment" class="dold-fil"></label>
+        <label class="knapp sekundär">Välj bild eller PDF<input type="file" id="väljFil" accept="image/jpeg,image/png,image/*,application/pdf" multiple class="dold-fil"></label>
+      </div>
+      <ul class="nya-bilder" id="nyaBilder" aria-label="Bilder i kvittot"></ul>
+
+      <fieldset class="typval">
+        <legend>Typ</legend>
+        <label><input type="radio" name="riktning" value="expense" checked> Utgift</label>
+        <label><input type="radio" name="riktning" value="income"> Inkomst</label>
+      </fieldset>
+
+      <div class="fältrad">
+        <label>Datum <input type="date" id="fDatum" required></label>
+        <label><span id="motpartEtikett">Butik</span> <input type="text" id="fMotpart" maxlength="200" autocomplete="off"></label>
+      </div>
+      <label>Beskrivning <input type="text" id="fBeskrivning" maxlength="200" placeholder="T.ex. kraftfoder" autocomplete="off"></label>
+
+      <label>Gäller verksamheten
+        <select id="fDelning">
+          <option value="whole">Hela kvittot</option>
+          <option value="part">Bara en del – resten är privat</option>
+          <option value="items">Flera delar (olika moms eller kategori)</option>
+        </select>
+      </label>
+
+      <div id="delEnkel">
+        <div class="fältrad">
+          <label>Totalbelopp inkl. moms <input type="text" id="fTotal" inputmode="decimal" placeholder="0,00" autocomplete="off"></label>
+          <label>Momssats <select id="fSats"><option value="25">25 %</option><option value="12">12 %</option><option value="6">6 %</option><option value="0">0 %</option></select></label>
+          <label>Moms <input type="text" id="fMoms" inputmode="decimal" placeholder="0,00" autocomplete="off"></label>
+        </div>
+        <label id="verksamhetEtikett" hidden>Verksamhetens del inkl. moms <input type="text" id="fVerksamhet" inputmode="decimal" placeholder="0,00" autocomplete="off"></label>
+        <label>Kategori <select id="fKategori"></select></label>
+        <label class="kryss"><input type="checkbox" id="fOsäker"> Fråga revisorn om det här kvittot</label>
+      </div>
+
+      <div id="delRader" hidden>
+        <label>Kvittots totalbelopp (för kontroll) <input type="text" id="fRaderTotal" inputmode="decimal" placeholder="0,00" autocomplete="off"></label>
+        <ol class="delar" id="delar"></ol>
+        <button type="button" class="länkknapp" id="läggTillDel">+ Lägg till del</button>
+        <p class="liten" id="radsumma"></p>
+      </div>
+
+      <label>Anteckning <textarea id="fAnteckning" rows="2" maxlength="1000" placeholder="T.ex. en fråga till revisorn"></textarea></label>
+
+      <p class="fel" id="nyttFel" role="alert" hidden></p>
+      <p class="liten" id="nyttStatus" role="status"></p>
+      <div class="knapprad">
+        <button type="submit" class="knapp" id="sparaNytt">Spara kvittot</button>
+        <button type="button" class="knapp sekundär" id="sparaSenare">Bara spara bilderna – fyll i senare</button>
+        <button type="button" class="knapp sekundär" id="loggaInIgen" hidden>Logga in igen</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="bilder" aria-labelledby="bilderrubrik">
+    <div class="detalj-inre formulär">
+      <button type="button" class="stäng" id="stängBilder" aria-label="Stäng">×</button>
+      <h2 id="bilderrubrik">Kvittots bilder</h2>
+      <p class="liten">Lägg till en bild som saknas eller ta bort en som blev fel. En borttagen bild sparas ändå i Google Drive och kan läggas tillbaka.</p>
+      <div class="bildval">
+        <label class="knapp sekundär">Fota<input type="file" id="bFota" accept="image/*" capture="environment" class="dold-fil"></label>
+        <label class="knapp sekundär">Välj bild eller PDF<input type="file" id="bVäljFil" accept="image/jpeg,image/png,image/*,application/pdf" multiple class="dold-fil"></label>
+      </div>
+      <ul class="nya-bilder" id="bLista" aria-label="Bilder i kvittot"></ul>
+      <div id="bBorttagnaDel" hidden>
+        <h3>Borttagna bilder</h3>
+        <ul class="nya-bilder borttagna" id="bBorttagna" aria-label="Borttagna bilder"></ul>
+      </div>
+      <p class="fel" id="bFel" role="alert" hidden></p>
+      <div class="knapprad">
+        <button type="button" class="knapp" id="bSpara">Spara bilderna</button>
+        <button type="button" class="knapp sekundär" id="bAvbryt">Avbryt</button>
+      </div>
+      <p class="liten" id="bStatus" role="status"></p>
+    </div>
+  </dialog>
+
+  <dialog id="revisor" aria-labelledby="revisorrubrik">
+    <div class="detalj-inre formulär">
+      <button type="button" class="stäng" id="stängRevisor" aria-label="Stäng">×</button>
+      <h2 id="revisorrubrik">Dela med revisorn</h2>
+      <p>Revisorn får en mapp i sin Google Drive med dina kvitton: en PDF (momsrapport, verifikationslista och varje kvitto med bild och anteckning) och en CSV för Excel för varje år. Revisorn kan läsa men inte ändra något. Samma mapp som i iPhone-appen.</p>
+      <label>Mappens namn <input type="text" id="rMappnamn" maxlength="100"></label>
+      <p class="liten">Så heter mappen hos revisorn. Skriv gärna ditt namn eller företagets namn.</p>
+      <h3>Har läsrätt</h3>
+      <ul class="delningar" id="rDelningar"></ul>
+      <label>Revisorns e-post <input type="email" id="rEpost" autocomplete="email" placeholder="namn@byran.se"></label>
+      <div class="knapprad">
+        <button type="button" class="knapp" id="rDela">Dela</button>
+        <button type="button" class="knapp sekundär" id="rUppdatera">Uppdatera mappen nu</button>
+      </div>
+      <p class="fel" id="rFel" role="alert" hidden></p>
+      <p class="liten" id="rStatus" role="status"></p>
+      <p class="liten">Revisorn får ett mejl från Google med en länk. En byrå med flera personer: lägg till var och en. Mappen uppdateras när du trycker Uppdatera (och av iPhone-appen en gång per dygn när något ändrats).</p>
+    </div>
+  </dialog>
+
+  <dialog id="köp" aria-labelledby="köprubrik">
+    <div class="detalj-inre formulär">
+      <button type="button" class="stäng" id="stängKöp" aria-label="Stäng">×</button>
+      <h2 id="köprubrik">Fullversionen</h2>
+      <p>Nya kvitton kräver fullversionen. Kvitton du redan har kan du alltid se, rätta och exportera.</p>
+      <p><strong>49 kr i månaden eller 499 kr om året</strong>, inklusive moms. Samma fullversion gäller i iPhone-appen och på webben, med samma Google-konto.</p>
+      <div class="knapprad">
+        <a class="knapp" id="köpKort" rel="noopener">Betala med kort</a>
+        <a class="knapp sekundär" id="köpFaktura">Årsfaktura (mejla oss)</a>
+        <button type="button" class="knapp sekundär" id="köpKontrollera">Jag har betalat – kontrollera igen</button>
+      </div>
+      <p class="liten" id="köpStatus" role="status"></p>
+      <p class="liten">Har du köpt i iPhone-appen? Öppna appen med samma Google-konto en gång, så gäller köpet även här.</p>
+    </div>
+  </dialog>
+
+  <dialog id="export" aria-labelledby="exportrubrik">
+    <div class="detalj-inre formulär">
+      <button type="button" class="stäng" id="stängExport" aria-label="Stäng">×</button>
+      <h2 id="exportrubrik">Exportera till redovisningshjälpen</h2>
+      <div class="fältrad">
+        <label>År <select id="eÅr"></select></label>
+        <label>Period <select id="eMånad"></select></label>
+        <label>Kategori <select id="eKategori"></select></label>
+      </div>
+      <p id="eAntal"></p>
+      <label class="kryss"><input type="checkbox" id="eBilder" checked> Kvittobilder i PDF:en</label>
+      <label class="kryss"><input type="checkbox" id="eEjGenomgångna" checked> Ta med kvitton i Att gå igenom</label>
+      <p class="liten" id="eSammanfattning"></p>
+      <p class="liten">Varje kvitto och varje bild är märkt med sitt verifikationsnummer, t.ex. Ver 2026-0001. Originalbilderna ändras inte.</p>
+      <p class="fel" id="eFel" role="alert" hidden></p>
+      <p class="liten" id="eStatus" role="status"></p>
+      <div class="knapprad" id="eSkapaRad">
+        <button type="button" class="knapp" id="eSkapa">Skapa filer</button>
+      </div>
+      <div class="knapprad" id="eKlar" hidden>
+        <button type="button" class="knapp" id="eDela" hidden>Dela PDF och CSV</button>
+        <a class="knapp sekundär" id="ePdf" download>Ladda ned PDF</a>
+        <a class="knapp sekundär" id="eCsv" download>Ladda ned CSV (Excel)</a>
+      </div>
+    </div>
+  </dialog>
+
   <footer class="fot">
     <div class="ram">
-      <span>Ett underlag till redovisningshjälpen – inte bokföring eller momsdeklaration.</span>
+      <span>Ett underlag till redovisningshjälpen – inte bokföring eller momsdeklaration.<br>Bondeekonomi ges ut av Barkerud i Åmål AB, org.nr 556981-5441, momsreg.nr SE556981544101, Mo Stom 212 Barkerud, 662 92 Åmål. Styrelsens säte: Åmål. <a href="mailto:p.svedehag@barkerud.se">p.svedehag@barkerud.se</a></span>
       <span><a href="../support.html">Support</a> · <a href="../integritetspolicy.html">Integritet</a></span>
     </div>
   </footer>

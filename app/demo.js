@@ -83,6 +83,28 @@ var BondeekonomiDemo = (function () {
     });
   };
   DemoKalla.prototype.fil = async function (filID) { return bilder[filID]; };
+  DemoKalla.prototype.sparaÄndring = async function (post, json, nyaFiler) {
+    var filer = Object.assign({}, post.filer);
+    (nyaFiler || []).forEach(function (f) {
+      var id = "ny-" + f.fileName;
+      bilder[id] = URL.createObjectURL(f.data);
+      filer[f.fileName] = id;
+    });
+    return { json: json, filer: filer };
+  };
+  DemoKalla.prototype.kanÄndra = true;
+  /** Nya kvitton i exemplet sparas bara i sidans minne. */
+  DemoKalla.prototype.skapaKvitto = async function (json, filer, framsteg) {
+    var ids = {};
+    filer.forEach(function (f, i) {
+      if (framsteg) framsteg(i + 1, filer.length);
+      var id = "ny-" + f.fileName;
+      bilder[id] = URL.createObjectURL(f.data);
+      ids[f.fileName] = id;
+    });
+    ids["underlag.json"] = "ny-" + json.id;
+    return { json: json, filer: ids };
+  };
 
   return { DemoKalla: DemoKalla };
 })();
