@@ -47,7 +47,7 @@ var BondeekonomiBetalning = (function () {
     var b = inställning();
     if (!b || !b.fakturaEpost || !kundID) return null;
     var text = "Hej!\n\nJag vill ha Bondeekonomi med årsfaktura (499 kr inkl. moms per år).\n\n"
-      + "Namn / företag:\nOrganisations- eller personnummer:\nFakturaadress:\n\n"
+      + "Namn eller företag:\nFakturaadress:\nE-post för fakturan:\n\n"
       + "Kund-ID (fyll inte i): " + kundID + "\nGoogle-konto: " + (epost || "") + "\n";
     return "mailto:" + encodeURIComponent(b.fakturaEpost) + "?subject=" + encodeURIComponent("Årsfaktura Bondeekonomi")
       + "&body=" + encodeURIComponent(text);

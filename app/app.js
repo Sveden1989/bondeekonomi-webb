@@ -73,6 +73,8 @@
       });
       $("kontonamn").textContent = namn;
       $("konto").hidden = false;
+      var ärExempel = typeof BondeekonomiDemo !== "undefined" && källa instanceof BondeekonomiDemo.DemoKalla;
+      $("policynotis").hidden = ärExempel || !B.visaPolicynotis(new Date());
       $("nyttKvitto").hidden = !källa.skapaKvitto;
       $("revisorKnapp").hidden = !källa.dela;
       läge.tillgång = null;
@@ -126,6 +128,7 @@
     läge.kvitton = [];
     $("konto").hidden = true;
     $("demoband").hidden = true;
+    $("policynotis").hidden = true;
     $("ofullständigt").hidden = true;
     if (location.search) history.replaceState(null, "", location.pathname);
     visa("inloggning");
@@ -1344,6 +1347,7 @@
     $("bFota").addEventListener("change", function (e) { läggTillBildfiler(Array.from(e.target.files)); e.target.value = ""; });
     $("bVäljFil").addEventListener("change", function (e) { läggTillBildfiler(Array.from(e.target.files)); e.target.value = ""; });
     $("bSpara").addEventListener("click", sparaBilder);
+    $("stängPolicynotis").addEventListener("click", function () { $("policynotis").hidden = true; });
 
     if (new URLSearchParams(location.search).has("demo")) {
       $("demoband").hidden = false;

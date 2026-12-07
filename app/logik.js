@@ -5,6 +5,12 @@
 "use strict";
 
 var Bondeekonomi = (function () {
+  /** Rutan om uppdaterad integritetspolicy (juristgranskningen 3 J) visas efter
+   *  inloggning till och med 31 januari 2027. Inget sparas i webbläsaren, så den
+   *  visas vid varje inloggning tills dess (stängs med OK). */
+  var POLICYNOTIS_TILL = "2027-02-01T00:00:00+01:00";
+  function visaPolicynotis(nu) { return new Date(nu).getTime() < new Date(POLICYNOTIS_TILL).getTime(); }
+
   // Ordningen är densamma som i appen. Nycklarna sparas i underlag.json.
   var KATEGORIER = [
     ["foder", "Foder och strö"],
@@ -1102,5 +1108,6 @@ var Bondeekonomi = (function () {
     summering: summering,
     år: år,
     tolka: tolka,
+    visaPolicynotis: visaPolicynotis,
   };
 })();
