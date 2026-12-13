@@ -979,6 +979,14 @@ var Bondeekonomi = (function () {
     return Object.keys(sett).map(Number).sort(function (a, b) { return a - b; });
   }
 
+  /** Årsfiler ("Bondeekonomi 2025.pdf"/".csv") för år utan kvitton (samma som appen). */
+  function föråldradeRevisorsfiler(namn, år) {
+    return namn.filter(function (n) {
+      var träff = /^Bondeekonomi (\d{4})\.(pdf|csv)$/.exec(n);
+      return !!träff && år.indexOf(Number(träff[1])) < 0;
+    });
+  }
+
   /** Texten i "Läs mig.txt". `tid` t.ex. "2026-11-22 10:15". */
   function läsMig(år, tid) {
     var filer = år.map(function (å) { return "  Bondeekonomi " + å + ".pdf och Bondeekonomi " + å + ".csv"; }).join("\n");
@@ -1064,6 +1072,7 @@ var Bondeekonomi = (function () {
     exportnamn: exportnamn,
     exportrubrik: exportrubrik,
     revisorsår: revisorsår,
+    föråldradeRevisorsfiler: föråldradeRevisorsfiler,
     läsMig: läsMig,
     tidtext: tidtext,
     bildnamn: bildnamn,

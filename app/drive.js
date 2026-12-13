@@ -358,6 +358,18 @@ var BondeekonomiDrive = (function () {
     return this.laddaUppFil(namn, mapp, data, typ);
   };
 
+  /** Filerna i mappen: [{ id, name }] (inte undermappar, inte papperskorgen). */
+  DriveKalla.prototype.revisorsfiler = function (mapp) {
+    return this.sök("'" + mapp + "' in parents and mimeType != '" + MAPP + "' and trashed = false");
+  };
+
+  /** Lägger filen i papperskorgen i kundens Drive (går att ta tillbaka där). */
+  DriveKalla.prototype.läggIPapperskorgen = async function (id) {
+    await this.hämta(API + "/files/" + id + "?fields=id", {
+      method: "PATCH", headers: { "Content-Type": "application/json; charset=UTF-8" }, body: JSON.stringify({ trashed: true }),
+    });
+  };
+
   DriveKalla.prototype.delningar = async function (mapp) {
     var svar = await (await this.hämta(API + "/files/" + mapp + "/permissions?fields=" +
       encodeURIComponent("permissions(id,type,role,emailAddress,displayName)"))).json();

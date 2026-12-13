@@ -1220,6 +1220,12 @@
     }
     var läsMig = new Blob([B.läsMig(åren, B.tidtext(new Date()))], { type: "text/plain" });
     await läge.källa.laddaUppRevisorsfil(läsMig, "Läs mig.txt", "text/plain", mapp);
+    // År som inte längre har kvitton: deras gamla filer läggs i papperskorgen.
+    var filer = await läge.källa.revisorsfiler(mapp);
+    var gamla = B.föråldradeRevisorsfiler(filer.map(function (f) { return f.name; }), åren);
+    for (var j = 0; j < filer.length; j += 1) {
+      if (gamla.indexOf(filer[j].name) >= 0) await läge.källa.läggIPapperskorgen(filer[j].id);
+    }
     return mapp;
   }
 
